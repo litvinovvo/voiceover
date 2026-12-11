@@ -1,0 +1,83 @@
+{
+  "models": [
+    {
+      "id": "drama3-8bit",
+      "repo": "mlx-community/fish-audio-drama-3-8bit",
+      "family": "drama3",
+      "name": "Drama 3 · 8-bit",
+      "download_gb": 42.2,
+      "memory_gb": 44,
+      "min_ram_gb": 64,
+      "summary": "Best quality and expressiveness. Paired tags, fast first audio."
+    },
+    {
+      "id": "drama3-4bit",
+      "repo": "mlx-community/fish-audio-drama-3-4bit",
+      "family": "drama3",
+      "name": "Drama 3 · 4-bit",
+      "download_gb": 23.8,
+      "memory_gb": 22,
+      "min_ram_gb": 36,
+      "summary": "Nearly the same quality as 8-bit at half the memory."
+    },
+    {
+      "id": "drama3-3bit",
+      "repo": "mlx-community/fish-audio-drama-3-3bit",
+      "family": "drama3",
+      "name": "Drama 3 · 3-bit",
+      "download_gb": 19.7,
+      "memory_gb": 19,
+      "min_ram_gb": 32,
+      "summary": "Drama 3 for 32 GB Macs; occasional quantization artifacts."
+    },
+    {
+      "id": "s2pro-bf16",
+      "repo": "mlx-community/fish-audio-s2-pro-bf16",
+      "family": "s2pro",
+      "name": "S2 Pro · full precision",
+      "download_gb": 11.0,
+      "memory_gb": 12,
+      "min_ram_gb": 24,
+      "summary": "Previous Fish model. Natural, slightly less dramatic; point tags only."
+    },
+    {
+      "id": "s2pro-8bit",
+      "repo": "mlx-community/fish-audio-s2-pro-8bit",
+      "family": "s2pro",
+      "name": "S2 Pro · 8-bit",
+      "download_gb": 6.7,
+      "memory_gb": 8,
+      "min_ram_gb": 16,
+      "summary": "Smallest option, for 16 GB Macs."
+    }
+  ],
+  "extras": [
+    {"id": "whisper", "repo": "mlx-community/whisper-large-v3-turbo-asr-fp16", "download_gb": 1.6, "summary": "Speech-to-text, loaded on first transcribe."},
+    {"id": "voiceprint", "repo": "aufklarer/SpeechBrain-ECAPA-VoxCeleb-20M-MLX", "download_gb": 0.1, "summary": "Finds duplicate voices when pulling the library."},
+    {"id": "denoise", "repo": "mlx-community/DeepFilterNet-mlx", "download_gb": 0.1, "summary": "Optional noise reduction for voice samples."}
+  ],
+  "languages": {
+    "en": "English",
+    "zh": "Chinese",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "es": "Spanish",
+    "pt": "Portuguese",
+    "fr": "French",
+    "de": "German",
+    "it": "Italian",
+    "ru": "Russian",
+    "uk": "Ukrainian",
+    "pl": "Polish",
+    "cs": "Czech",
+    "nl": "Dutch",
+    "sv": "Swedish",
+    "tr": "Turkish",
+    "ar": "Arabic",
+    "fa": "Persian",
+    "hi": "Hindi",
+    "id": "Indonesian",
+    "vi": "Vietnamese",
+    "th": "Thai"
+  }
+}

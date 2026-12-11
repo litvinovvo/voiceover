@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+uv.lock
+app/build/
+data/
+output/
+logs/
+.DS_Store
+.env
+*.p12
+*.keychain-db

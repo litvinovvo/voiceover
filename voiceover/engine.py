@@ -26,7 +26,9 @@ from .config import (
     DENOISE_MODEL,
     MODELS,
     STT_MODEL,
+    is_cloud,
 )
+from . import cloud
 from .models import profile
 from .player import Speaker
 
@@ -134,6 +136,8 @@ class Engine:
             log.info("models unloaded")
 
     def preload(self, model_id: str) -> None:
+        if is_cloud(model_id):
+            return
         with self._gen_lock:
             self.busy = True
             try:
@@ -223,6 +227,8 @@ class Engine:
         seed: int | None,
         play: bool,
         tag: str,
+        reference_id: str | None = None,
+        language: str | None = None,
     ) -> dict:
         if not text.strip():
             raise ValueError("text is empty")
@@ -237,9 +243,11 @@ class Engine:
                 raise Cancelled()
             self.busy = True
             try:
-                audio, sr, gen_s, first_audio, play = self._on_mlx(
-                    self._generate, model_id, text, ref_audio, ref_text, temperature, top_p, top_k, speed, seed, play, epoch
-                )
+                args = (model_id, text, ref_audio, ref_text, reference_id, language, temperature, top_p, top_k, speed, seed, play, epoch)
+                if is_cloud(model_id):
+                    audio, sr, gen_s, first_audio, play = self._generate(*args)
+                else:
+                    audio, sr, gen_s, first_audio, play = self._on_mlx(self._generate, *args)
             finally:
                 self.busy = False
                 self._last_used = time.monotonic()
@@ -261,12 +269,30 @@ class Engine:
             "played": play,
         }
 
-    def _generate(self, model_id, text, ref_audio, ref_text, temperature, top_p, top_k, speed, seed, play, epoch):
-        model = self.tts(model_id)
+    def _source(self, model_id, text, ref_audio, ref_text, reference_id, language, temperature, top_p, top_k, speed, seed):
         prof = profile(model_id)
+        if is_cloud(model_id):
+            api_speed = min(max(speed, 0.5), 2.0)
+            source = cloud.synthesize(
+                MODELS[model_id]["api_model"],
+                prof.prepare(text),
+                reference_id=reference_id,
+                ref_audio=Path(ref_audio).read_bytes() if ref_audio and not reference_id else None,
+                ref_text=ref_text,
+                temperature=temperature if "temperature" in prof.params else None,
+                top_p=top_p if "top_p" in prof.params else None,
+                speed=api_speed,
+                language=language,
+            )
+            return source, cloud.SAMPLE_RATE, speed / api_speed
+        model = self.tts(model_id)
         if seed is not None:
             mx.random.seed(seed)
-        sr = model.sample_rate
+        results = model.generate(text=prof.prepare(text), **prof.kwargs(model, ref_audio, ref_text, temperature, top_p, top_k))
+        return (np.asarray(r.audio, dtype=np.float32).reshape(-1) for r in results), model.sample_rate, speed
+
+    def _generate(self, model_id, text, ref_audio, ref_text, reference_id, language, temperature, top_p, top_k, speed, seed, play, epoch):
+        source, sr, speed = self._source(model_id, text, ref_audio, ref_text, reference_id, language, temperature, top_p, top_k, speed, seed)
         stream_play = play and abs(speed - 1.0) < 1e-3
         if play and not self.speaker.begin(sr, streaming=stream_play):
             play = stream_play = False
@@ -274,10 +300,9 @@ class Engine:
             chunks: list[np.ndarray] = []
             t0 = time.perf_counter()
             first_audio = None
-            for result in model.generate(text=prof.prepare(text), **prof.kwargs(model, ref_audio, ref_text, temperature, top_p, top_k)):
+            for a in source:
                 if self._epoch != epoch:
                     raise Cancelled()
-                a = np.asarray(result.audio, dtype=np.float32).reshape(-1)
                 if first_audio is None:
                     first_audio = time.perf_counter() - t0
                 chunks.append(a)

@@ -20,11 +20,23 @@ PAIRED_RE = re.compile(r"<(whisper|emphasis|stress|soft|forceful|slow|fast)>(.*?
 LANG_TAG_RE = re.compile(r"</?(?:english|russian|french|spanish|german|japanese|chinese|korean|italian)>")
 
 
+def point_tags(text: str) -> str:
+    text = PAIRED_RE.sub(lambda m: f"[{m.group(1)}] {m.group(2)}", text)
+    return LANG_TAG_RE.sub("", text)
+
+
 class Profile:
     family = ""
     title = ""
     defaults = {"temperature": 1.0, "top_p": 0.9, "top_k": None}
+    limits: dict = {}
+    params = ["temperature", "top_p", "top_k", "speed", "seed"]
     paired_tags = True
+    cloud = False
+
+    @property
+    def intro(self) -> str:
+        return f"Local text-to-speech ({self.title}) and speech-to-text (Whisper) running on this computer."
 
     def prepare(self, text: str) -> str:
         return text
@@ -60,8 +72,7 @@ class S2Pro(Profile):
         self._ref: tuple | None = None
 
     def prepare(self, text: str) -> str:
-        text = PAIRED_RE.sub(lambda m: f"[{m.group(1)}] {m.group(2)}", text)
-        return LANG_TAG_RE.sub("", text)
+        return point_tags(text)
 
     def _ref_audio(self, path: str, sr: int):
         from mlx_audio.utils import load_audio
@@ -84,11 +95,31 @@ class S2Pro(Profile):
         }
 
 
+class Cloud(Profile):
+    family = "cloud"
+    defaults = {"temperature": 0.7, "top_p": 0.7, "top_k": None}
+    limits = {"temperature": (0.01, 1.0), "speed": (0.5, 2.0)}
+    cloud = True
+
+    def __init__(self, entry: dict) -> None:
+        self.title = f"Fish Audio {entry['name'].split(' · ')[0]}"
+        self.paired_tags = entry["paired_tags"]
+        self.params = entry["params"]
+
+    @property
+    def intro(self) -> str:
+        return f"Text-to-speech with {self.title} through the Fish Audio cloud API, and local speech-to-text (Whisper) on this computer."
+
+    def prepare(self, text: str) -> str:
+        return text if self.paired_tags else point_tags(text)
+
+
 PROFILES: dict[str, Profile] = {"drama3": Drama3(), "s2pro": S2Pro()}
+CLOUD_PROFILES: dict[str, Profile] = {i: Cloud(m) for i, m in MODELS.items() if m.get("provider")}
 
 
 def profile(model_id: str) -> Profile:
-    return PROFILES[MODELS[model_id]["family"]]
+    return CLOUD_PROFILES.get(model_id) or PROFILES[MODELS[model_id]["family"]]
 
 
 def _repo(item_id: str) -> str:

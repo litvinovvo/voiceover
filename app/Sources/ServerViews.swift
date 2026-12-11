@@ -80,7 +80,7 @@ struct ServerView: View {
                 }
                 .font(.callout)
                 HStack {
-                    Button("Load TTS now") { Task { await b.admin("preload") } }.disabled(e.tts_loaded || e.busy || !(b.state?.models.installed.contains(b.state?.settings.model ?? "") ?? false))
+                    Button("Load TTS now") { Task { await b.admin("preload") } }.disabled(e.tts_loaded || e.busy || b.activeModel?.cloud == true || !(b.state?.models.installed.contains(b.state?.settings.model ?? "") ?? false))
                     Button("Unload") { Task { await b.admin("unload") } }.disabled(!(e.tts_loaded || e.stt_loaded) || e.busy)
                 }
             } else {

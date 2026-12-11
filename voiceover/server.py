@@ -1,4 +1,4 @@
-"""Voiceover MCP server: local Fish Audio TTS + Whisper STT, Fish Audio voice library, admin API for the app.
+"""Voiceover MCP server: Fish Audio TTS (local MLX or the Fish Audio cloud API) + Whisper STT, voice library, admin API for the app.
 
     python -m voiceover.server        # http://127.0.0.1:8787/mcp
 """
@@ -26,7 +26,7 @@ from pydantic import Field
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 
-from . import models, voices
+from . import cloud, models, voices
 from .config import (
     CATALOG,
     HOME,
@@ -40,6 +40,7 @@ from .config import (
     STT_MODEL,
     BUILD,
     VERSION,
+    is_cloud,
     ram_gb,
     recommended_model,
 )
@@ -135,8 +136,17 @@ def _audio_file(path: str) -> Path:
     return out
 
 
+def _available() -> list[str]:
+    cloud_ids = [i for i in MODELS if is_cloud(i)] if cloud.api_key() else []
+    return models.installed() + cloud_ids
+
+
 def _model_ready(settings: dict) -> str:
     model_id = settings["model"]
+    if is_cloud(model_id):
+        if cloud.api_key() is None:
+            raise ValueError(f"{MODELS[model_id]['name']} runs on Fish Audio's servers and needs an API key; add it in the Voiceover app (Settings) or pick a local model")
+        return model_id
     if model_id not in models.installed():
         raise ValueError(f"the {MODELS[model_id]['name']} model is not downloaded yet; open the Voiceover app to finish setup")
     return model_id
@@ -150,13 +160,13 @@ def speak(
     language: Lang = None,
     temperature: Annotated[float | None, Field(ge=0.01, le=10.0, description="Omit to use the user's saved default. 1.0 = model default; lower = steadier, higher = more expressive; above ~1.3 glitches and babble get likely.")] = None,
     top_p: Annotated[float | None, Field(ge=0.01, le=1.0, description="Omit to use the user's saved default. 0.9 = model default; lower = safer, higher = livelier.")] = None,
-    top_k: Annotated[int | None, Field(ge=1, le=4097, description="Omit to use the user's saved default. Caps candidates for the main speech token per step (1-4097, 4097 = all); no cap is the model default. Below 30 can sound flat.")] = None,
+    top_k: Annotated[int | None, Field(ge=1, le=4097, description="Local models only. Omit to use the user's saved default. Caps candidates for the main speech token per step (1-4097, 4097 = all); no cap is the model default. Below 30 can sound flat.")] = None,
     speed: Annotated[float | None, Field(ge=0.1, le=10.0, description="Omit to use the user's saved default. Time-stretch, pitch preserved; quality drops far from 1.0.")] = None,
-    seed: Annotated[int | None, Field(description="Omit to use the user's saved default. Same seed + text + voice + params reproduces a take.")] = None,
+    seed: Annotated[int | None, Field(description="Local models only. Omit to use the user's saved default. Same seed + text + voice + params reproduces a take.")] = None,
     clean: Annotated[bool | None, Field(description="Deterministic cleanup (strip markdown/code/URLs, spell digits). Omit for the saved default.")] = None,
     play: Annotated[bool | None, Field(description="Play through the computer's speakers while generating. Omit to use the autoplay setting (on by default).")] = None,
 ) -> dict:
-    """Speak text aloud with the local Fish Audio model. Prepare the text first (see tts_guide): short, no code/URLs/markdown, numbers as words, a few [cues]. Voice and sampling params default to what the user saved in the Voiceover app for the text's language (any voice can speak any language); pass them only when the user asks for something specific. Returns the saved WAV path and timings."""
+    """Speak text aloud with the active Fish Audio model (local, or the Fish Audio cloud API if the user picked a cloud model). Prepare the text first (see tts_guide): short, no code/URLs/markdown, numbers as words, a few [cues]. Voice and sampling params default to what the user saved in the Voiceover app for the text's language (any voice can speak any language); pass them only when the user asks for something specific. Returns the saved WAV path and timings."""
     settings = voices.load_settings()
     model_id = _model_ready(settings)
     lang = language or detect_language(text, settings["languages"])
@@ -184,9 +194,13 @@ def speak(
             seed=seed,
             play=play,
             tag=(voice["id"][:12] if voice else "novoice"),
+            reference_id=voice["id"] if voice and voice.get("source") != "custom" else None,
+            language=lang,
         )
     except Cancelled:
         return {"cancelled": True}
+    if is_cloud(model_id):
+        threading.Thread(target=cloud.refresh_credit, daemon=True).start()
     result["url"] = f"http://{HOST}:{PORT}/audio/{result['name']}"
     result["language"] = lang
     result["voice"] = {"id": voice["id"], "title": voice["title"]} if voice else None
@@ -334,6 +348,7 @@ def status() -> dict:
     return {
         **engine.status(),
         "model": MODELS[settings["model"]]["name"],
+        "cloud": is_cloud(settings["model"]),
         "languages": settings["languages"],
         "voices": voices.library_counts(),
         "defaults": settings.get("default_voice", {}),
@@ -515,7 +530,10 @@ def _activate_model(model_id: str) -> None:
     s["model"] = model_id
     voices.save_settings(s)
     _refresh_instructions()
-    threading.Thread(target=engine.preload, args=(model_id,), daemon=True).start()
+    if is_cloud(model_id):
+        threading.Thread(target=engine.unload, daemon=True).start()
+    else:
+        threading.Thread(target=engine.preload, args=(model_id,), daemon=True).start()
 
 
 @mcp.custom_route("/admin/state", methods=["GET"])
@@ -538,7 +556,7 @@ async def admin_state(request: Request) -> Response:
                 "uptime_s": round(time.time() - STARTED),
                 "endpoint": f"http://{HOST}:{PORT}/mcp",
                 "launchd": os.environ.get("XPC_SERVICE_NAME") == LAUNCHD_LABEL,
-                "tts_model": MODELS[settings["model"]]["repo"],
+                "tts_model": MODELS[settings["model"]].get("api_model") or MODELS[settings["model"]]["repo"],
                 "stt_model": STT_MODEL,
                 "home": str(HOME),
                 "output_dir": str(OUTPUT_DIR),
@@ -559,9 +577,10 @@ async def admin_state(request: Request) -> Response:
             },
             "models": {
                 "catalog": CATALOG["models"],
-                "installed": models.installed(),
+                "installed": _available(),
                 "recommended": recommended_model(),
             },
+            "cloud": cloud.info(),
             "language_names": LANGUAGE_NAMES,
             "jobs": {k: j.public() for k, j in jobs.items()},
             "voices": voices.library_counts(),
@@ -635,7 +654,9 @@ async def admin_action(request: Request) -> Response:
         model_id = body.get("model_id")
         if model_id not in MODELS:
             return JSONResponse({"error": "unknown model"}, status_code=400)
-        if model_id in models.installed():
+        if is_cloud(model_id) and cloud.api_key() is None:
+            return JSONResponse({"error": "add a Fish Audio API key first"}, status_code=400)
+        if model_id in _available():
             _activate_model(model_id)
         else:
             on_done = (lambda: _activate_model(model_id)) if body.get("activate", True) else None
@@ -644,8 +665,8 @@ async def admin_action(request: Request) -> Response:
                 return busy
     elif action == "delete_model":
         model_id = body.get("model_id")
-        if model_id not in MODELS or model_id == settings["model"]:
-            return JSONResponse({"error": "unknown or active model"}, status_code=400)
+        if model_id not in MODELS or is_cloud(model_id) or model_id == settings["model"]:
+            return JSONResponse({"error": "unknown, cloud or active model"}, status_code=400)
         await asyncio.to_thread(models.delete, model_id)
     elif action == "languages":
         for key in ("languages", "library_languages"):
@@ -678,6 +699,21 @@ async def admin_action(request: Request) -> Response:
             engine.play_file(OUTPUT_DIR / name)
         except RuntimeError as e:
             return JSONResponse({"error": str(e)}, status_code=409)
+    elif action == "cloud_key":
+        key = str(body.get("key") or "").strip()
+        if key and (len(key) > 256 or not key.isascii() or not key.isprintable() or " " in key):
+            return JSONResponse({"error": "that doesn't look like a Fish Audio API key"}, status_code=400)
+        if key:
+            try:
+                credit = await asyncio.to_thread(cloud.check_key, key)
+            except cloud.CloudError as e:
+                return JSONResponse({"error": str(e)}, status_code=400)
+            cloud.save_key(key)
+            cloud.credit_state.update(credit, error=None)
+        else:
+            cloud.save_key(None)
+    elif action == "cloud_credit":
+        await asyncio.to_thread(cloud.refresh_credit)
     elif action == "restart":
         threading.Timer(0.5, lambda: os._exit(0)).start()
     else:
@@ -714,6 +750,7 @@ def main() -> None:
         _log_to_file()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     log.info("voiceover %s, home %s, python %s", VERSION, HOME, sys.executable)
+    threading.Thread(target=cloud.refresh_credit, daemon=True).start()
     uvicorn.run(app(), host=HOST, port=PORT, log_level="info", access_log=False)
 
 

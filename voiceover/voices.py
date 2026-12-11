@@ -193,6 +193,7 @@ def set_params(settings: dict, lang: str, params: dict) -> None:
 
 def validate_params(raw: dict, model_id: str) -> dict:
     defaults = default_params(model_id)
+    limits = {**PARAM_LIMITS, **models.profile(model_id).limits}
     out = dict(defaults)
     for key in defaults:
         if key not in raw:
@@ -207,8 +208,8 @@ def validate_params(raw: dict, model_id: str) -> dict:
             out[key] = int(v)
         else:
             out[key] = float(v)
-        if key in PARAM_LIMITS and out[key] is not None:
-            lo, hi = PARAM_LIMITS[key]
+        if key in limits and out[key] is not None:
+            lo, hi = limits[key]
             if not lo <= out[key] <= hi:
                 raise ValueError(f"{key} must be between {lo} and {hi}")
     return out

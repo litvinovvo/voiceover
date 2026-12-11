@@ -122,6 +122,23 @@ struct ModelEntry: Codable, Identifiable, Hashable {
     let memory_gb: Double
     let min_ram_gb: Double
     let summary: String
+    var provider: String?
+    var price: String?
+    var params: [String]?
+
+    var cloud: Bool { provider != nil }
+    func supports(_ param: String) -> Bool { params?.contains(param) ?? true }
+}
+
+struct CloudInfo: Codable {
+    let key_set: Bool
+    var key_hint: String?
+    var from_env: Bool?
+    var key_page: String?
+    var balance: String?
+    var balance_status: String?
+    var note: String?
+    var error: String?
 }
 
 struct ExtraEntry: Codable, Hashable {
@@ -148,8 +165,11 @@ struct Catalog: Codable {
 
     func name(_ code: String) -> String { languages[code] ?? code.uppercased() }
 
+    var local: [ModelEntry] { models.filter { !$0.cloud } }
+    var cloud: [ModelEntry] { models.filter(\.cloud) }
+
     func recommended(ramGB: Double) -> ModelEntry? {
-        models.first { $0.min_ram_gb <= ramGB + 0.5 } ?? models.last
+        local.first { $0.min_ram_gb <= ramGB + 0.5 } ?? local.last
     }
 }
 
@@ -198,6 +218,7 @@ struct AdminState: Codable {
     let engine: EngineInfo
     let settings: SettingsInfo
     let models: ModelsInfo
+    var cloud: CloudInfo?
     let language_names: [String: String]
     let jobs: [String: JobInfo]
     let voices: [String: Int]
@@ -274,9 +295,10 @@ final class Backend: ObservableObject {
         body["action"] = action
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         do {
-            let (_, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await URLSession.shared.data(for: req)
             if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
-                lastError = "\(action) failed: HTTP \(http.statusCode)"
+                let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+                lastError = message ?? "\(action) failed: HTTP \(http.statusCode)"
                 poll()
                 return false
             }
@@ -339,6 +361,9 @@ final class Backend: ObservableObject {
     }
 
     var languages: [String] { state?.settings.languages ?? ["en"] }
+
+    var activeModel: ModelEntry? { state.flatMap { s in Catalog.bundled.models.first { $0.id == s.settings.model } } }
+    var cloudKeySet: Bool { state?.cloud?.key_set == true }
 
     var libraryLanguages: [String] {
         let counts = state?.voices ?? [:]

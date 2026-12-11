@@ -27,6 +27,7 @@ struct SetupView: View {
     @State private var started = false
     @State private var error: String?
     @State private var loginItem = true
+    @State private var cloudKey = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -102,9 +103,10 @@ struct SetupView: View {
             .buttonStyle(.borderedProminent)
             .disabled(installer.needsMove)
         case .model:
-            Button("Continue") { step = .languages }.buttonStyle(.borderedProminent).disabled(model.isEmpty)
+            Button("Continue") { step = .languages }.buttonStyle(.borderedProminent)
+                .disabled(model.isEmpty || (chosenModel?.cloud == true && !b.cloudKeySet && cloudKey.trimmingCharacters(in: .whitespaces).isEmpty))
         case .languages:
-            Button("Download & set up") {
+            Button(chosenModel?.cloud == true ? "Set up" : "Download & set up") {
                 step = .install
                 Task { await runInstall() }
             }
@@ -143,7 +145,7 @@ struct SetupView: View {
                     Label("Recommended model: \(r.name) (\(gb(r.download_gb)) download)", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
                 }
                 if sys.ramGB < 15 {
-                    Label("Under 16 GB of memory: even the smallest model may be slow or fail to load.", systemImage: "exclamationmark.triangle.fill")
+                    Label("Under 16 GB of memory: even the smallest local model may be slow or fail to load. Use a Fish Audio cloud model instead.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 }
                 if let r = recommended, sys.freeDiskGB < r.download_gb + 3 {
@@ -162,14 +164,35 @@ struct SetupView: View {
     var modelStep: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Choose a speech model").font(.title2.weight(.semibold))
-            Text("Bigger models sound more expressive but need more memory. You can switch later in Settings.").foregroundStyle(.secondary)
-            ForEach(Catalog.bundled.models) { m in
+            Text("Run a model on this Mac, or use Fish Audio's servers with your own API key. You can switch any time from the toolbar.").foregroundStyle(.secondary)
+            Text("On this Mac").font(.headline).padding(.top, 4)
+            Text("Private and free after a large download. Bigger models sound more expressive but need more memory.").font(.callout).foregroundStyle(.secondary)
+            ForEach(Catalog.bundled.local) { m in
                 ModelRow(model: m, ramGB: installer.system.ramGB,
                          recommended: m.id == Catalog.bundled.recommended(ramGB: installer.system.ramGB)?.id,
                          installed: b.state?.models.installed.contains(m.id) == true,
                          selected: m.id == model)
                     .onTapGesture { model = m.id }
                 Divider()
+            }
+            Text("Fish Audio cloud").font(.headline).padding(.top, 8)
+            Text("Nothing to download, works on any Mac, needs internet; your text goes to Fish Audio. The free models cost nothing with a free API key.").font(.callout).foregroundStyle(.secondary)
+            ForEach(Catalog.bundled.cloud) { m in
+                ModelRow(model: m, ramGB: installer.system.ramGB, selected: m.id == model)
+                    .onTapGesture { model = m.id }
+                Divider()
+            }
+            if chosenModel?.cloud == true {
+                if b.cloudKeySet {
+                    Label("Fish Audio API key \(b.state?.cloud?.key_hint ?? "") saved", systemImage: "key.fill").foregroundStyle(.green)
+                } else {
+                    HStack {
+                        SecureField("Fish Audio API key", text: $cloudKey).textFieldStyle(.roundedBorder)
+                        Link("Get a free key", destination: URL(string: "https://fish.audio/app/api-keys/")!)
+                    }
+                    Text("Sign in at fish.audio, create a key under API Keys and paste it here. It's stored only on this Mac.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -209,6 +232,9 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Setting up").font(.title2.weight(.semibold))
             Text("Downloads run in the background server; you can close this window and come back.").foregroundStyle(.secondary)
+            if chosenModel?.cloud == true {
+                Text("The cloud model needs no download. Voice-over still uses a small local helper to sort the voice library.").font(.callout).foregroundStyle(.secondary)
+            }
             Card(title: chosenModel?.name ?? "Model") {
                 if modelReady {
                     Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -255,6 +281,14 @@ struct SetupView: View {
         guard await b.admin("languages", ["languages": languages, "library_languages": library, "voices_per_language": perLanguage]) else {
             error = b.lastError
             return
+        }
+        let key = cloudKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if chosenModel?.cloud == true, !b.cloudKeySet, !key.isEmpty {
+            guard await b.admin("cloud_key", ["key": key]) else {
+                error = b.lastError
+                return
+            }
+            cloudKey = ""
         }
         if !modelReady, b.job("download")?.running != true {
             guard await b.admin("model", ["model_id": model]) else {

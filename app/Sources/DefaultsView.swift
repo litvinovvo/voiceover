@@ -187,11 +187,28 @@ struct DefaultsView: View {
         let modelDefaults = b.state?.settings.model_defaults ?? TTSParams()
         let md = modelDefaults
         return Card(title: title) {
-            ParamControl(label: "Temperature", value: p.temperature, range: 0.01...3.0, limits: 0.01...10.0, hint: "\(fmtDefault(md.temperature)) = model default. Lower = steadier and flatter; higher = more emotive. Above ~1.3 glitches, mispronunciations and babble get likely; above ~2 mostly noise. Type any value 0.01-10.")
-            ParamControl(label: "Top-p", value: p.top_p, range: 0.01...1.0, limits: 0.01...1.0, hint: "\(fmtDefault(md.top_p)) = model default. Lower = safer, more predictable delivery (near 0 = always the most likely token); 1.0 = no nucleus cut.")
-            ParamControl(label: "Speed", value: p.speed, range: 0.25...4.0, limits: 0.1...10.0, fmt: "%.2f", hint: "Time-stretch, pitch preserved; quality drops far from 1.0. Not 1.0 = playback starts after full generation. Type any value 0.1-10.")
-            TopKControl(value: p.top_k)
-            SeedControl(value: p.seed)
+            let model = b.activeModel
+            let cloud = model?.cloud == true
+            if model?.supports("temperature") ?? true {
+                if cloud {
+                    ParamControl(label: "Temperature", value: p.temperature, range: 0.01...1.0, limits: 0.01...1.0, hint: "\(fmtDefault(md.temperature)) = Fish Audio default. Lower = steadier and flatter; higher = more emotive.")
+                } else {
+                    ParamControl(label: "Temperature", value: p.temperature, range: 0.01...3.0, limits: 0.01...10.0, hint: "\(fmtDefault(md.temperature)) = model default. Lower = steadier and flatter; higher = more emotive. Above ~1.3 glitches, mispronunciations and babble get likely; above ~2 mostly noise. Type any value 0.01-10.")
+                }
+            }
+            if model?.supports("top_p") ?? true {
+                ParamControl(label: "Top-p", value: p.top_p, range: 0.01...1.0, limits: 0.01...1.0, hint: "\(fmtDefault(md.top_p)) = model default. Lower = safer, more predictable delivery (near 0 = always the most likely token); 1.0 = no nucleus cut.")
+            }
+            if cloud {
+                ParamControl(label: "Speed", value: p.speed, range: 0.5...2.0, limits: 0.5...2.0, fmt: "%.2f", hint: "Applied by Fish Audio, pitch preserved. 0.5-2.0.")
+            } else {
+                ParamControl(label: "Speed", value: p.speed, range: 0.25...4.0, limits: 0.1...10.0, fmt: "%.2f", hint: "Time-stretch, pitch preserved; quality drops far from 1.0. Not 1.0 = playback starts after full generation. Type any value 0.1-10.")
+            }
+            if model?.supports("top_k") ?? true { TopKControl(value: p.top_k) }
+            if model?.supports("seed") ?? true { SeedControl(value: p.seed) }
+            if cloud && !(model?.supports("temperature") ?? true) {
+                Text("Fish Audio tunes sampling for \(model?.name ?? "this model") itself, so only speed applies.").font(.caption).foregroundStyle(.secondary)
+            }
             Toggle("Auto-clean text (strip markdown/code/URLs, spell numbers)", isOn: p.clean).toggleStyle(.checkbox)
             HStack {
                 Button("Save") { m.save(lang) }

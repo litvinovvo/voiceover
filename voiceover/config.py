@@ -8,11 +8,12 @@ VOICES_DIR = DATA_DIR / "voices"
 CUSTOM_VOICES_DIR = DATA_DIR / "custom_voices"
 VOICE_INDEX = VOICES_DIR / "index.json"
 SETTINGS_FILE = DATA_DIR / "settings.json"
+FISH_KEY_FILE = DATA_DIR / "fish_api_key"
 OUTPUT_DIR = HOME / "output"
 HISTORY_FILE = OUTPUT_DIR / "history.jsonl"
 LOG_FILE = HOME / "logs" / "server.log"
 LAUNCHD_LABEL = "local.voiceover.mcp"
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 
 
 def _bundle_build() -> str:
@@ -33,6 +34,7 @@ PORT = 8787
 
 CATALOG = json.loads((Path(__file__).with_name("catalog.json")).read_text())
 MODELS = {m["id"]: m for m in CATALOG["models"]}
+LOCAL_MODELS = [m for m in CATALOG["models"] if not m.get("provider")]
 EXTRAS = {m["id"]: m for m in CATALOG["extras"]}
 LANGUAGE_NAMES: dict[str, str] = CATALOG["languages"]
 
@@ -55,5 +57,9 @@ def ram_gb() -> float:
 
 def recommended_model(ram: float | None = None) -> str:
     ram = ram_gb() if ram is None else ram
-    fits = [m for m in CATALOG["models"] if m["min_ram_gb"] <= ram + 0.5]
-    return (fits[0] if fits else CATALOG["models"][-1])["id"]
+    fits = [m for m in LOCAL_MODELS if m["min_ram_gb"] <= ram + 0.5]
+    return (fits[0] if fits else LOCAL_MODELS[-1])["id"]
+
+
+def is_cloud(model_id: str) -> bool:
+    return bool(MODELS[model_id].get("provider"))

@@ -222,7 +222,7 @@ final class Installer: ObservableObject {
 
     func modelCacheDirs() -> [(URL, Double)] {
         let hub = fm.homeDirectoryForCurrentUser.appendingPathComponent(".cache/huggingface/hub")
-        let repos = Catalog.bundled.models.map(\.repo) + Catalog.bundled.extras.map(\.repo)
+        let repos = Catalog.bundled.local.map(\.repo) + Catalog.bundled.extras.map(\.repo)
         return repos.compactMap { repo in
             let dir = hub.appendingPathComponent("models--" + repo.replacingOccurrences(of: "/", with: "--"))
             guard fm.fileExists(atPath: dir.path) else { return nil }

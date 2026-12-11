@@ -13,7 +13,7 @@ struct ModelRow: View {
     var active = false
     var selected = false
 
-    var fits: Bool { model.min_ram_gb <= ramGB + 0.5 }
+    var fits: Bool { model.cloud || model.min_ram_gb <= ramGB + 0.5 }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -24,11 +24,14 @@ struct ModelRow: View {
                 HStack(spacing: 6) {
                     Text(model.name).font(.system(size: 13, weight: .semibold))
                     if recommended { badge("recommended", .green) }
-                    if active { badge("active", .blue) } else if installed { badge("downloaded", .secondary) }
+                    if let price = model.price { badge(price, price == "free" ? .green : .secondary) }
+                    if active { badge("active", .blue) } else if installed && !model.cloud { badge("downloaded", .secondary) }
                     if !fits { badge("needs \(Int(model.min_ram_gb)) GB RAM", .orange) }
                 }
                 Text(model.summary).font(.caption).foregroundStyle(.secondary)
-                Text("\(gb(model.download_gb)) download · ~\(gb(model.memory_gb)) memory while loaded · for \(Int(model.min_ram_gb)) GB+ Macs")
+                Text(model.cloud
+                     ? "Runs on Fish Audio's servers: no download or memory use, needs internet. Text is sent to Fish Audio."
+                     : "\(gb(model.download_gb)) download · ~\(gb(model.memory_gb)) memory while loaded · for \(Int(model.min_ram_gb)) GB+ Macs")
                     .font(.caption2).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
@@ -191,9 +194,10 @@ struct SettingsView: View {
         let ram = installer.system.ramGB
         let job = b.job("download")
         return Card(title: "Speech model") {
-            Text("All options are Fish Audio models running locally on the GPU. This Mac has \(Int(ram.rounded())) GB of memory.")
+            Text("On this Mac").font(.headline)
+            Text("Fish Audio models running locally on the GPU: private and free, but large. This Mac has \(Int(ram.rounded())) GB of memory.")
                 .font(.callout).foregroundStyle(.secondary)
-            ForEach(Catalog.bundled.models) { model in
+            ForEach(Catalog.bundled.local) { model in
                 let installed = m?.installed.contains(model.id) == true
                 HStack {
                     ModelRow(model: model, ramGB: ram, recommended: model.id == m?.recommended,
@@ -212,6 +216,19 @@ struct SettingsView: View {
             }
             if let job, job.state != "done" || job.elapsed_s < 600 {
                 JobProgressView(job: job) { Task { await b.admin("cancel_job", ["kind": "download"]) } }
+            }
+            Text("Fish Audio cloud").font(.headline).padding(.top, 8)
+            Text("The same family of models on Fish Audio's servers, with your own API key. S3 Pro Free and S2.1 Pro Free cost nothing; paid models bill your Fish Audio API credit per byte of text (Cyrillic and CJK use 2-3 bytes per character).")
+                .font(.callout).foregroundStyle(.secondary)
+            CloudKeyView()
+            ForEach(Catalog.bundled.cloud) { model in
+                HStack {
+                    ModelRow(model: model, ramGB: ram, installed: b.cloudKeySet, active: model.id == active, selected: model.id == active)
+                    if model.id != active {
+                        Button("Use") { Task { await b.admin("model", ["model_id": model.id]) } }.disabled(!b.cloudKeySet)
+                    }
+                }
+                Divider()
             }
             if let e = b.state?.engine, let loading = e.loading {
                 HStack(spacing: 8) {
@@ -330,6 +347,64 @@ struct UninstallSheet: View {
         .onAppear {
             modelDirs = installer.modelCacheDirs()
             installer.refreshClients()
+        }
+    }
+}
+
+struct CloudKeyView: View {
+    @ObservedObject private var b = Backend.shared
+    @State private var key = ""
+    @State private var saving = false
+    @State private var message: String?
+
+    var body: some View {
+        let c = b.state?.cloud
+        VStack(alignment: .leading, spacing: 6) {
+            if c?.key_set == true {
+                HStack(spacing: 8) {
+                    Label("API key \(c?.key_hint ?? "") saved", systemImage: "key.fill").foregroundStyle(.green)
+                    if let balance = c?.balance { Text("· API credit: \(balance)").foregroundStyle(.secondary) }
+                    Spacer()
+                    Button("Check credit") { Task { await b.admin("cloud_credit") } }
+                    if c?.from_env == true {
+                        Text("from FISH_API_KEY").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Button("Remove key") { Task { await b.admin("cloud_key", ["key": ""]) } }
+                    }
+                }
+                if let e = c?.error {
+                    Text(e).font(.caption).foregroundStyle(.orange)
+                } else if let note = c?.note {
+                    Text("Works. Note: \(note); give the key the billing:read scope to see it.").font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                HStack {
+                    SecureField("Fish Audio API key", text: $key)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(save)
+                    Button(saving ? "Checking…" : "Save key", action: save)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || saving)
+                    Link("Get a free key", destination: URL(string: c?.key_page ?? "https://fish.audio/app/api-keys/")!)
+                }
+                Text("Stored only on this Mac, readable by your user account alone.").font(.caption).foregroundStyle(.secondary)
+            }
+            if let message { Text(message).font(.caption).foregroundStyle(.red) }
+        }
+    }
+
+    func save() {
+        let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !k.isEmpty, !saving else { return }
+        saving = true
+        Task {
+            if await b.admin("cloud_key", ["key": k]) {
+                key = ""
+                message = nil
+            } else {
+                message = b.lastError
+            }
+            saving = false
         }
     }
 }

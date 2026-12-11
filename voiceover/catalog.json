@@ -49,12 +49,118 @@
       "memory_gb": 8,
       "min_ram_gb": 16,
       "summary": "Smallest option, for 16 GB Macs."
+    },
+    {
+      "id": "cloud-s3-pro-free",
+      "provider": "fish",
+      "api_model": "s3-pro-free",
+      "family": "cloud",
+      "paired_tags": true,
+      "params": [
+        "speed"
+      ],
+      "price": "free",
+      "name": "S3 Pro Free · cloud",
+      "summary": "Fish Audio's newest model on their servers. Free under fair-use limits; needs a free API key.",
+      "repo": "",
+      "download_gb": 0,
+      "memory_gb": 0,
+      "min_ram_gb": 0
+    },
+    {
+      "id": "cloud-s2.1-pro-free",
+      "provider": "fish",
+      "api_model": "s2.1-pro-free",
+      "family": "cloud",
+      "paired_tags": false,
+      "params": [
+        "temperature",
+        "top_p",
+        "speed"
+      ],
+      "price": "free",
+      "name": "S2.1 Pro Free · cloud",
+      "summary": "Previous generation, free. Point tags only, but temperature and top-p are adjustable.",
+      "repo": "",
+      "download_gb": 0,
+      "memory_gb": 0,
+      "min_ram_gb": 0
+    },
+    {
+      "id": "cloud-s3-pro",
+      "provider": "fish",
+      "api_model": "s3-pro",
+      "family": "cloud",
+      "paired_tags": true,
+      "params": [
+        "speed"
+      ],
+      "price": "$15 per 1M bytes",
+      "name": "S3 Pro · cloud",
+      "summary": "Same model without the fair-use limits and with faster first audio. Paid from your API credit.",
+      "repo": "",
+      "download_gb": 0,
+      "memory_gb": 0,
+      "min_ram_gb": 0
+    },
+    {
+      "id": "cloud-drama-3",
+      "provider": "fish",
+      "api_model": "drama-3",
+      "family": "cloud",
+      "paired_tags": true,
+      "params": [
+        "temperature",
+        "top_p",
+        "speed"
+      ],
+      "price": "$50 per 1M bytes",
+      "name": "Drama 3 · cloud",
+      "summary": "Drama 3 at full precision on Fish's servers. Most expressive; the priciest option.",
+      "repo": "",
+      "download_gb": 0,
+      "memory_gb": 0,
+      "min_ram_gb": 0
+    },
+    {
+      "id": "cloud-s2.1-pro",
+      "provider": "fish",
+      "api_model": "s2.1-pro",
+      "family": "cloud",
+      "paired_tags": false,
+      "params": [
+        "temperature",
+        "top_p",
+        "speed"
+      ],
+      "price": "$15 per 1M bytes",
+      "name": "S2.1 Pro · cloud",
+      "summary": "Previous generation; point tags only.",
+      "repo": "",
+      "download_gb": 0,
+      "memory_gb": 0,
+      "min_ram_gb": 0
     }
   ],
   "extras": [
-    {"id": "whisper", "repo": "mlx-community/whisper-large-v3-turbo-asr-fp16", "download_gb": 1.6, "summary": "Speech-to-text, loaded on first transcribe."},
-    {"id": "voiceprint", "repo": "aufklarer/SpeechBrain-ECAPA-VoxCeleb-20M-MLX", "download_gb": 0.1, "summary": "Finds duplicate voices when pulling the library."},
-    {"id": "denoise", "repo": "mlx-community/DeepFilterNet-mlx", "download_gb": 0.1, "summary": "Optional noise reduction for voice samples."}
+    {
+      "id": "whisper",
+      "repo": "mlx-community/whisper-large-v3-turbo-asr-fp16",
+      "download_gb": 1.6,
+      "summary": "Speech-to-text, loaded on first transcribe."
+    },
+    {
+      "id": "voiceprint",
+      "repo": "aufklarer/SpeechBrain-ECAPA-VoxCeleb-20M-MLX",
+      "download_gb": 0.1,
+      "summary": "Finds duplicate voices when pulling the library."
+    },
+    {
+      "id": "denoise",
+      "repo": "mlx-community/DeepFilterNet-mlx",
+      "download_gb": 0.1,
+      "summary": "Optional noise reduction for voice samples."
+    }
   ],
   "languages": {
     "en": "English",

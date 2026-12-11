@@ -131,7 +131,7 @@ Spoken: "[relieved, upbeat] Done! [proud] I fixed the config parser — it now s
 """
 
 INSTRUCTIONS = """\
-Local text-to-speech ({title}) and speech-to-text (Whisper) running on this computer.
+{intro}
 
 When the user says "voice over the last message", "read that aloud", "say it", "озвучь" or similar:
 1. Take the text they mean (by default your own previous reply).
@@ -173,14 +173,29 @@ SAMPLING = """\
 - speed (default 1.0): post-processing time-stretch, 0.75-1.5; pitch is preserved.
 - seed: fix it to reproduce a take."""
 
+SPEED_CLOUD = "- speed (default 1.0): 0.5-2.0, applied by Fish Audio; pitch is preserved."
 
-def guide(profile: Profile) -> str:
+
+def _sampling(profile: Profile) -> str:
     d = profile.defaults
-    sampling = (
+    text = (
         SAMPLING.replace("{temperature}", str(d["temperature"]))
         .replace("{top_p}", str(d["top_p"]))
         .replace("{top_k}", "no cap" if d["top_k"] is None else str(d["top_k"]))
     )
+    if not profile.cloud:
+        return text
+    lines = [l for l in text.splitlines() if l[2:].split(" ")[0] in profile.params]
+    lines = [SPEED_CLOUD if l.startswith("- speed") else l for l in lines]
+    if "temperature" not in profile.params:
+        lines.insert(0, "- Fish Audio tunes sampling for this model itself; temperature, top_p, top_k and seed are ignored.")
+    else:
+        lines.append("- top_k and seed are ignored by the cloud API.")
+    return "\n".join(lines)
+
+
+def guide(profile: Profile) -> str:
+    sampling = _sampling(profile)
     return (
         GUIDE.replace("{title}", profile.title)
         .replace("{syntax}", SYNTAX_PAIRED if profile.paired_tags else SYNTAX_POINT)
@@ -189,7 +204,7 @@ def guide(profile: Profile) -> str:
 
 
 def instructions(profile: Profile) -> str:
-    return INSTRUCTIONS.replace("{title}", profile.title) + "\n" + guide(profile)
+    return INSTRUCTIONS.replace("{intro}", profile.intro) + "\n" + guide(profile)
 
 
 PAIRED_TAGS = ("whisper", "emphasis", "stress", "soft", "forceful", "slow", "fast")

@@ -1,6 +1,6 @@
 # Voiceover
 
-Local voice-over on Apple Silicon Macs: Fish Audio TTS (Drama 3 or S2 Pro) and Whisper large-v3-turbo STT, served as a streamable-HTTP MCP server for any MCP client, with a native macOS app.
+Voice-over on Apple Silicon Macs: Fish Audio TTS (Drama 3 or S2 Pro running locally, or Fish Audio cloud models including the free ones) and local Whisper large-v3-turbo STT, served as a streamable-HTTP MCP server for any MCP client, with a native macOS app.
 
 ## Install (users)
 
@@ -24,6 +24,20 @@ Nothing else to install: Python and all packages ship inside the app. Requires m
 | S2 Pro · full precision | 11 GB | ~12 GB | 24 GB+ |
 | S2 Pro · 8-bit | 6.7 GB | ~8–10 GB | 16 GB+ |
 
+### Fish Audio cloud
+
+Instead of a local model you can use Fish Audio's API with your own key (create one at [fish.audio/app/api-keys](https://fish.audio/app/api-keys/), paste it in the setup wizard or Settings → Speech model). Nothing to download, works on any Mac, needs internet; the text you voice over is sent to Fish Audio.
+
+| Model | Price (per 1M bytes of text) | Sampling |
+|---|---|---|
+| S3 Pro Free | free, under fair-use limits | managed by Fish Audio; speed only |
+| S2.1 Pro Free | free | temperature, top-p, speed; point tags only |
+| S3 Pro | $15 | managed by Fish Audio; speed only |
+| Drama 3 | $50 | temperature, top-p, speed |
+| S2.1 Pro | $15 | temperature, top-p, speed; point tags only |
+
+Library voices are sent as their Fish Audio voice IDs; your own cloned voices are sent as the reference clip with each request. Seed and top-k only apply to local models. The key is stored in `~/Library/Application Support/Voiceover/data/fish_api_key` (readable only by your user) or taken from the `FISH_API_KEY` environment variable of the server. A key without the `billing:read` scope works but can't show the credit balance.
+
 Models live in the Hugging Face cache (`~/.cache/huggingface/hub`). App data (settings, voices, generated audio, logs) lives in `~/Library/Application Support/Voiceover`. Settings → Uninstall removes all of it.
 
 ## Pieces
@@ -32,6 +46,7 @@ Models live in the Hugging Face cache (`~/.cache/huggingface/hub`). App data (se
 |---|---|
 | MCP server + admin API | `voiceover/server.py`, `http://127.0.0.1:8787/mcp` |
 | Engine (lazy load, streaming playback, queue, idle unload after 20 min) | `voiceover/engine.py`, `voiceover/player.py` |
+| Fish Audio cloud client (streamed PCM, retries, key storage) | `voiceover/cloud.py` |
 | Model catalog and per-model profiles, downloads | `voiceover/catalog.json`, `voiceover/models.py` |
 | Text prep guide (per model) + cleaner + language detection | `voiceover/textprep.py` |
 | Voice library (most liked Fish Audio voices per library language) | `voiceover/pull_voices.py` |

@@ -40,8 +40,9 @@ struct TabsView: View {
         VStack(spacing: 0) {
             if let st = b.state, !st.models.installed.contains(st.settings.model) {
                 HStack {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue)
-                    Text(b.job("download")?.running == true ? "Downloading the speech model…" : "The selected speech model isn't downloaded.")
+                    Image(systemName: b.activeModel?.cloud == true ? "key.fill" : "arrow.down.circle.fill").foregroundStyle(.blue)
+                    Text(b.activeModel?.cloud == true ? "The selected cloud model needs a Fish Audio API key."
+                         : b.job("download")?.running == true ? "Downloading the speech model…" : "The selected speech model isn't downloaded.")
                     Spacer()
                     Button("Open Settings") { tab = .settings }
                 }
@@ -99,8 +100,8 @@ struct ModelMenu: View {
         let active = st.flatMap { s in Catalog.bundled.models.first { $0.id == s.settings.model } }
         let (status, color) = statusText
         Menu {
-            Section("Speech model") {
-                ForEach(Catalog.bundled.models) { m in
+            Section("On this Mac") {
+                ForEach(Catalog.bundled.local) { m in
                     let installed = st?.models.installed.contains(m.id) == true
                     let tooBig = m.min_ram_gb > Installer.shared.system.ramGB + 0.5
                     Button {
@@ -117,10 +118,24 @@ struct ModelMenu: View {
                     .disabled(m.id == active?.id || (!installed && b.job("download")?.running == true))
                 }
             }
+            Section("Fish Audio cloud") {
+                ForEach(Catalog.bundled.cloud) { m in
+                    Button {
+                        if b.cloudKeySet { Task { await b.admin("model", ["model_id": m.id]) } } else { openSettings() }
+                    } label: {
+                        if m.id == active?.id {
+                            Label(m.name, systemImage: "checkmark")
+                        } else {
+                            Text("\(m.name) — " + (b.cloudKeySet ? (m.price ?? "") : "add API key…"))
+                        }
+                    }
+                    .disabled(m.id == active?.id)
+                }
+            }
             Divider()
             if st?.engine.tts_loaded == true {
                 Button("Unload from memory") { Task { await b.admin("unload") } }
-            } else {
+            } else if active?.cloud != true {
                 Button("Load now") { Task { await b.admin("preload") } }
                     .disabled(!b.online || st?.engine.loading != nil || !(st.map { $0.models.installed.contains($0.settings.model) } ?? false))
             }
@@ -132,7 +147,7 @@ struct ModelMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("Speech model: switch, download, load or unload")
+        .help("Speech model: switch between local and Fish Audio cloud models, download, load or unload")
     }
 
     var statusText: (String, Color) {
@@ -140,6 +155,12 @@ struct ModelMenu: View {
         let e = st.engine
         if let job = b.job("download"), job.running {
             return (job.fraction.map { String(format: "downloading %.0f%%", $0 * 100) } ?? "downloading…", .blue)
+        }
+        if b.activeModel?.cloud == true {
+            if !b.cloudKeySet { return ("needs API key", .orange) }
+            if e.busy { return ("generating", .blue) }
+            if e.playing { return ("playing", .blue) }
+            return ("cloud", .green)
         }
         if !st.models.installed.contains(st.settings.model) { return ("not downloaded", .orange) }
         if e.loading != nil { return ("loading…", .blue) }

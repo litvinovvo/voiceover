@@ -212,6 +212,7 @@ struct StudioView: View {
     @StateObject private var m = StudioModel()
     @StateObject private var editor = TextController()
     @ObservedObject private var player = LocalPlayer.shared
+    @ObservedObject private var backend = Backend.shared
 
     static let cues = ["[warm]", "[excited]", "[calm, measured]", "[pause]", "[breath]", "[sighs]", "[laughs]", "[clears throat]",
                        "<emphasis></emphasis>", "<whisper></whisper>", "<slow></slow>", "<fast></fast>", "<soft></soft>", "<forceful></forceful>"]
@@ -226,6 +227,13 @@ struct StudioView: View {
             m.loadSavedParams()
             await m.loadTags()
             await m.loadVoices(reset: true)
+        }
+        .onChange(of: backend.online) {
+            guard backend.online else { return }
+            Task {
+                await m.loadTags()
+                await m.loadVoices(reset: true)
+            }
         }
     }
 

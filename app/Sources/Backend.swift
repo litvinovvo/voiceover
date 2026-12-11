@@ -77,6 +77,7 @@ struct ServerInfo: Codable {
 struct EngineInfo: Codable {
     let tts_loaded: Bool
     var tts_model: String?
+    var loading: String?
     var queued: Int?
     let stt_loaded: Bool
     let busy: Bool
@@ -136,7 +137,7 @@ struct Catalog: Codable {
     let languages: [String: String]
 
     static let bundled: Catalog = {
-        let url = Bundle.main.resourceURL!.appendingPathComponent("server/voiceover/catalog.json")
+        let url = Bundle.main.resourceURL!.appendingPathComponent("catalog.json")
         guard let data = try? Data(contentsOf: url), let c = try? JSONDecoder().decode(Catalog.self, from: data) else {
             return Catalog(models: [], extras: [], languages: ["en": "English"])
         }

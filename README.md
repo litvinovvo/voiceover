@@ -63,7 +63,7 @@ app/package.sh               # build/Voiceover-<version>.dmg
 Builds are signed with a self-signed identity that `app/signing.sh` creates once in `~/.config/voiceover-signing` (back it up: a stable identity keeps the login item and macOS permissions across updates). `package.sh` also writes `build/install.sh`, pinned to the DMG's sha256; set `RELEASE_URL` to where you upload the DMG:
 
 ```bash
-RELEASE_URL=https://github.com/<you>/voiceover/releases/download/v0.2.0/Voiceover-0.2.0.dmg app/package.sh
+RELEASE_URL=https://github.com/<you>/voiceover/releases/download/vX.Y.Z/Voiceover-X.Y.Z.dmg app/package.sh
 ```
 
 With an Apple Developer ID the DMG opens with no prompts at all, even from a browser:

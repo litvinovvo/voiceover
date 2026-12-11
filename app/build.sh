@@ -76,6 +76,7 @@ mv "$RES/python/bin/python3.12" "$SERVER_BIN"
 for link in python3.12 python3 python; do ln -sf "Voiceover Server" "$RES/python/bin/$link"; done
 SITE="$RES/python/lib/python3.12/site-packages"
 rsync -a --exclude __pycache__ "$ROOT/voiceover" "$SITE/"
+cp "$ROOT/voiceover/catalog.json" "$RES/catalog.json"
 PYTHONDONTWRITEBYTECODE=1 "$SERVER_BIN" -m compileall -f -q --invalidation-mode unchecked-hash -s "$RES/python" -p python "$SITE/voiceover" >/dev/null
 
 cat > "$APP/Contents/Library/LaunchAgents/local.voiceover.mcp.plist" <<'PLIST'

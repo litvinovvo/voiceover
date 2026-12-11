@@ -213,7 +213,12 @@ struct SettingsView: View {
             if let job, job.state != "done" || job.elapsed_s < 600 {
                 JobProgressView(job: job) { Task { await b.admin("cancel_job", ["kind": "download"]) } }
             }
-            if let e = b.state?.engine, e.tts_loaded {
+            if let e = b.state?.engine, let loading = e.loading {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading \(Catalog.bundled.models.first { $0.id == loading }?.name ?? loading) into memory…").font(.caption).foregroundStyle(.secondary)
+                }
+            } else if let e = b.state?.engine, e.tts_loaded {
                 Text(String(format: "Loaded now: %@ · %.1f GB", e.tts_model ?? "", e.active_memory_gb)).font(.caption).foregroundStyle(.secondary)
             }
         }

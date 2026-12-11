@@ -80,27 +80,73 @@ struct TabsView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { t in Label(t.rawValue, systemImage: t.icon).tag(t) }
+                    ForEach(Tab.allCases, id: \.self) { t in Text(t.rawValue).tag(t) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
-            ToolbarItem(placement: .automatic) { statusPill }
+            ToolbarItem(placement: .automatic) { ModelMenu(openSettings: { tab = .settings }) }
         }
     }
+}
 
-    var statusPill: some View {
-        let e = b.state?.engine
-        let (text, color): (String, Color) = !b.online ? ("offline", .red)
-            : e?.busy == true ? ("generating", .blue)
-            : e?.playing == true ? ("playing", .blue)
-            : e?.tts_loaded == true ? (String(format: "ready · %.0f GB", e?.active_memory_gb ?? 0), .green)
-            : ("idle", .gray)
-        return HStack(spacing: 6) {
-            StatusDot(color: color)
-            Text(text).font(.caption)
+struct ModelMenu: View {
+    @ObservedObject private var b = Backend.shared
+    var openSettings: () -> Void
+
+    var body: some View {
+        let st = b.state
+        let active = st.flatMap { s in Catalog.bundled.models.first { $0.id == s.settings.model } }
+        let (status, color) = statusText
+        Menu {
+            Section("Speech model") {
+                ForEach(Catalog.bundled.models) { m in
+                    let installed = st?.models.installed.contains(m.id) == true
+                    let tooBig = m.min_ram_gb > Installer.shared.system.ramGB + 0.5
+                    Button {
+                        Task { await b.admin("model", ["model_id": m.id]) }
+                    } label: {
+                        if m.id == active?.id {
+                            Label(m.name, systemImage: "checkmark")
+                        } else if installed {
+                            Text(m.name)
+                        } else {
+                            Text("\(m.name) — download \(gb(m.download_gb))" + (tooBig ? " (needs \(Int(m.min_ram_gb)) GB RAM)" : ""))
+                        }
+                    }
+                    .disabled(m.id == active?.id || (!installed && b.job("download")?.running == true))
+                }
+            }
+            Divider()
+            if st?.engine.tts_loaded == true {
+                Button("Unload from memory") { Task { await b.admin("unload") } }
+            } else {
+                Button("Load now") { Task { await b.admin("preload") } }
+                    .disabled(!b.online || st?.engine.loading != nil || !(st.map { $0.models.installed.contains($0.settings.model) } ?? false))
+            }
+            Button("Manage models…", action: openSettings)
+        } label: {
+            Text(Image(systemName: "circle.fill")).foregroundColor(color).font(.system(size: 7))
+                + Text("  " + (active?.name ?? "No model")).font(.caption.weight(.medium))
+                + Text("  " + status).font(.caption).foregroundColor(.secondary)
         }
-        .padding(.horizontal, 8)
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Speech model: switch, download, load or unload")
+    }
+
+    var statusText: (String, Color) {
+        guard b.online, let st = b.state else { return ("offline", .red) }
+        let e = st.engine
+        if let job = b.job("download"), job.running {
+            return (job.fraction.map { String(format: "downloading %.0f%%", $0 * 100) } ?? "downloading…", .blue)
+        }
+        if !st.models.installed.contains(st.settings.model) { return ("not downloaded", .orange) }
+        if e.loading != nil { return ("loading…", .blue) }
+        if e.busy { return ("generating", .blue) }
+        if e.playing { return ("playing", .blue) }
+        if e.tts_loaded { return (String(format: "loaded · %.0f GB", e.active_memory_gb), .green) }
+        return ("not loaded", .gray)
     }
 }
 
@@ -123,7 +169,7 @@ struct MenuContent: View {
             Button("Finish Setup…") { open() }
             Divider()
         }
-        Text(!b.online ? "Server offline" : e?.busy == true ? "Generating…" : e?.tts_loaded == true ? "Ready (model loaded)" : "Idle (model unloaded)")
+        Text(!b.online ? "Server offline" : e?.loading != nil ? "Loading model…" : e?.busy == true ? "Generating…" : e?.tts_loaded == true ? "Ready (model loaded)" : "Idle (model unloaded)")
         if let h = b.state?.history.first {
             Text("Last: " + String((h.text ?? "").prefix(48)) + "…")
         }

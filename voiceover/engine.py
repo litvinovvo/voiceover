@@ -4,6 +4,7 @@ import logging
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -82,16 +83,23 @@ class Engine:
         self._denoiser = None
         self._load_lock = threading.Lock()
         self._gen_lock = FifoLock()
+        self._mlx = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx")
         self._epoch = 0
         self.speaker = Speaker(PLAY_LEAD_IN_S, PLAY_TAIL_S)
         self._last_used = time.monotonic()
         self.busy = False
+        self.loading: str | None = None
         threading.Thread(target=self._idle_watch, daemon=True).start()
+
+    def _on_mlx(self, fn, *args):
+        # MLX streams and models are bound to the thread that created them, so all model work runs on one thread.
+        return self._mlx.submit(fn, *args).result()
 
     def status(self) -> dict:
         return {
             "tts_loaded": self._tts is not None,
             "tts_model": self._tts_id if self._tts is not None else None,
+            "loading": self.loading,
             "stt_loaded": self._stt is not None,
             "busy": self.busy,
             "queued": self._gen_lock.waiting,
@@ -110,8 +118,12 @@ class Engine:
                 self.unload()
 
     def unload(self) -> None:
-        with self._gen_lock, self._load_lock:
-            if self._tts is None and self._stt is None:
+        with self._gen_lock:
+            self._on_mlx(self._unload)
+
+    def _unload(self) -> None:
+        with self._load_lock:
+            if self._tts is None and self._stt is None and self._denoiser is None:
                 return
             self._tts = None
             self._tts_id = None
@@ -125,7 +137,7 @@ class Engine:
         with self._gen_lock:
             self.busy = True
             try:
-                self.tts(model_id)
+                self._on_mlx(self.tts, model_id)
             finally:
                 self.busy = False
                 self._last_used = time.monotonic()
@@ -141,7 +153,11 @@ class Engine:
                 from mlx_audio.tts.utils import load_model
 
                 t = time.perf_counter()
-                self._tts = load_model(MODELS[model_id]["repo"])
+                self.loading = model_id
+                try:
+                    self._tts = load_model(MODELS[model_id]["repo"])
+                finally:
+                    self.loading = None
                 self._tts_id = model_id
                 log.info("TTS %s loaded in %.1fs", model_id, time.perf_counter() - t)
             return self._tts
@@ -157,6 +173,9 @@ class Engine:
             return self._stt
 
     def denoise(self, src: Path, dst: Path) -> None:
+        self._on_mlx(self._denoise, src, dst)
+
+    def _denoise(self, src: Path, dst: Path) -> None:
         from mlx_audio.audio_io import read
         from scipy.signal import resample_poly
 
@@ -218,42 +237,9 @@ class Engine:
                 raise Cancelled()
             self.busy = True
             try:
-                model = self.tts(model_id)
-                prof = profile(model_id)
-                if seed is not None:
-                    mx.random.seed(seed)
-                sr = model.sample_rate
-                stream_play = play and abs(speed - 1.0) < 1e-3
-                if play and not self.speaker.begin(sr, streaming=stream_play):
-                    play = stream_play = False
-                chunks: list[np.ndarray] = []
-                t0 = time.perf_counter()
-                first_audio = None
-                for result in model.generate(
-                    text=prof.prepare(text), **prof.kwargs(model, ref_audio, ref_text, temperature, top_p, top_k)
-                ):
-                    if self._epoch != epoch:
-                        raise Cancelled()
-                    a = np.asarray(result.audio, dtype=np.float32).reshape(-1)
-                    if first_audio is None:
-                        first_audio = time.perf_counter() - t0
-                    chunks.append(a)
-                    if stream_play:
-                        self.speaker.queue(a)
-                gen_s = time.perf_counter() - t0
-                audio = np.concatenate(chunks) if chunks else np.zeros(0, np.float32)
-                audio = time_stretch(audio, speed)
-                if play:
-                    if not stream_play:
-                        self.speaker.queue(audio)
-                    self.speaker.finish()
-                    log.info("playback: %d rebuffers, %d device underflows so far", self.speaker.underruns, self.speaker.dropouts)
-            except Cancelled:
-                raise
-            except BaseException:
-                if play:
-                    self.speaker.flush()
-                raise
+                audio, sr, gen_s, first_audio, play = self._on_mlx(
+                    self._generate, model_id, text, ref_audio, ref_text, temperature, top_p, top_k, speed, seed, play, epoch
+                )
             finally:
                 self.busy = False
                 self._last_used = time.monotonic()
@@ -275,21 +261,62 @@ class Engine:
             "played": play,
         }
 
+    def _generate(self, model_id, text, ref_audio, ref_text, temperature, top_p, top_k, speed, seed, play, epoch):
+        model = self.tts(model_id)
+        prof = profile(model_id)
+        if seed is not None:
+            mx.random.seed(seed)
+        sr = model.sample_rate
+        stream_play = play and abs(speed - 1.0) < 1e-3
+        if play and not self.speaker.begin(sr, streaming=stream_play):
+            play = stream_play = False
+        try:
+            chunks: list[np.ndarray] = []
+            t0 = time.perf_counter()
+            first_audio = None
+            for result in model.generate(text=prof.prepare(text), **prof.kwargs(model, ref_audio, ref_text, temperature, top_p, top_k)):
+                if self._epoch != epoch:
+                    raise Cancelled()
+                a = np.asarray(result.audio, dtype=np.float32).reshape(-1)
+                if first_audio is None:
+                    first_audio = time.perf_counter() - t0
+                chunks.append(a)
+                if stream_play:
+                    self.speaker.queue(a)
+            gen_s = time.perf_counter() - t0
+            audio = np.concatenate(chunks) if chunks else np.zeros(0, np.float32)
+            audio = time_stretch(audio, speed)
+            if play:
+                if not stream_play:
+                    self.speaker.queue(audio)
+                self.speaker.finish()
+                log.info("playback: %d rebuffers, %d device underflows so far", self.speaker.underruns, self.speaker.dropouts)
+        except Cancelled:
+            raise
+        except BaseException:
+            if play:
+                self.speaker.flush()
+            raise
+        return audio, sr, gen_s, first_audio, play
+
     def transcribe(self, path: str, language: str | None) -> dict:
         with self._gen_lock:
             self.busy = True
             try:
-                model = self.stt()
-                t = time.perf_counter()
-                out = model.generate(path, language=language)
-                return {
-                    "text": (out.text or "").strip(),
-                    "language": getattr(out, "language", None) or language,
-                    "seconds": round(time.perf_counter() - t, 2),
-                }
+                return self._on_mlx(self._transcribe, path, language)
             finally:
                 self.busy = False
                 self._last_used = time.monotonic()
+
+    def _transcribe(self, path: str, language: str | None) -> dict:
+        model = self.stt()
+        t = time.perf_counter()
+        out = model.generate(path, language=language)
+        return {
+            "text": (out.text or "").strip(),
+            "language": getattr(out, "language", None) or language,
+            "seconds": round(time.perf_counter() - t, 2),
+        }
 
     @staticmethod
     def _prune_outputs() -> None:

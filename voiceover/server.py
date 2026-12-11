@@ -515,7 +515,7 @@ def _activate_model(model_id: str) -> None:
     s["model"] = model_id
     voices.save_settings(s)
     _refresh_instructions()
-    threading.Thread(target=engine.unload, daemon=True).start()
+    threading.Thread(target=engine.preload, args=(model_id,), daemon=True).start()
 
 
 @mcp.custom_route("/admin/state", methods=["GET"])

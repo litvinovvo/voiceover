@@ -13,7 +13,7 @@ OUTPUT_DIR = HOME / "output"
 HISTORY_FILE = OUTPUT_DIR / "history.jsonl"
 LOG_FILE = HOME / "logs" / "server.log"
 LAUNCHD_LABEL = "local.voiceover.mcp"
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 
 def _bundle_build() -> str:

@@ -45,7 +45,7 @@ Models live in the Hugging Face cache (`~/.cache/huggingface/hub`). App data (se
 | Part | Where |
 |---|---|
 | MCP server + admin API | `voiceover/server.py`, `http://127.0.0.1:8787/mcp` |
-| Engine (lazy load, streaming playback, queue, idle unload after 20 min) | `voiceover/engine.py`, `voiceover/player.py` |
+| Engine (lazy load, streaming playback in a separate audio process, queue, idle unload after 20 min) | `voiceover/engine.py`, `voiceover/player.py` |
 | Fish Audio cloud client (streamed PCM, retries, key storage) | `voiceover/cloud.py` |
 | Model catalog and per-model profiles, downloads | `voiceover/catalog.json`, `voiceover/models.py` |
 | Text prep guide (per model) + cleaner + language detection | `voiceover/textprep.py` |

@@ -133,25 +133,25 @@ Spoken: "[relieved, upbeat] Done! [proud] I fixed the config parser — it now s
 INSTRUCTIONS = """\
 {intro}
 
-When the user says "voice over the last message", "read that aloud", "say it", "озвучь" or similar:
-1. Take the text they mean (by default your own previous reply).
-2. Write the script in the language the user asks for or prefers (translate naturally if needed);
-   otherwise keep the source's language. Rewrite it as a short spoken script following the guide below (call `tts_guide` for the full version):
-   compress to the essentials, drop code/URLs/paths/markdown, write numbers/units/abbreviations as words
-   (in Russian: correct case and gender). Then direct it like a real person in this exact moment:
-   read the context (what happened, what it means for the user, their mood in the conversation, the stakes),
-   pick a fitting attitude and intensity (most voice-overs are understated-to-lively, not maximal),
-   and make this run differ from your earlier voice-overs in the conversation: opening, arc, cue density,
-   non-verbal sounds and ending. Use natural speech (uneven rhythm, a filler or hesitation, trailing off)
-   and sounds like [sighs] [laughs] only where motivated. Don't fix the seed.
-3. Call `speak` with the script. Language is auto-detected; omit voice_id to use the default voice for that language.
-   Do not pass voice_id or sampling params (temperature, top_p, top_k, speed, seed) unless the user asks:
-   the user picks the default voice and params in the Voiceover app.
-   Audio plays on the computer's speakers; the tool returns once generation finishes.
-Use `list_voices` to find a voice by description ("calm female narrator") and `set_default_voice` to change defaults.
-Use `transcribe` for speech-to-text of a local audio file, and `add_voice` to clone a voice from a local clip.
-Do not paste the spoken script back to the user unless asked; just confirm briefly.
+For "voice over the last message", "read that aloud", "say it", "озвучь" and similar:
+1. Before the first voice-over in a conversation, call `tts_guide` and follow it: it has this model's cue syntax, the full performance rules, a direction palette and examples. This summary alone gives flat, samey takes.
+2. Take the text they mean (by default your previous reply). Write the script in the language the user asks for or prefers (translate naturally), otherwise the source's language.
+3. Make it speakable: keep the point (under ~120 words), drop code, URLs, paths and markdown, write numbers, units and abbreviations as words (in Russian, in the right case and gender).
+4. Perform it. This matters most: a flat, evenly tagged read fails, and so does the same routine every time.
+   - Read the moment: what happened, what it means for the user, their mood, the stakes. Pick an intensity from 1 to 5 (most takes are 2-3, big moments get more) and one attitude for the whole take: a tired colleague, an excited friend, a calm expert, a wry narrator, someone apologising, a reassuring coach, a storyteller.
+   - Change at least three of these from your previous voice-overs in this conversation: the opening (the result flatly, a sound, a question, mid-thought, one word), the arc (rising, falling, flat with one twist, deadpan that cracks at the end), cue density (a direction per sentence, or two or three in total), the signature move (a whisper aside, a chuckle, a mock-ominous line, a warm offer) and the ending (a punchline, a question, trailing off, a sound, an abrupt stop).
+   - Sound like a person, not a presenter: uneven sentence lengths, one or two fillers or hesitations ("well", "hmm...", "ну", "в общем"), a self-correction, a breath. Write concrete directions ({cue_examples}) rather than [happy], and change them when the feeling changes. Use 0-2 non-verbal sounds ([sighs], [laughs], [exhales sharply]) and only where motivated. Emphasise one or two words, never whole sentences.
+   - {syntax_short}
+5. Call `speak` with the script. Omit voice_id and the sampling params (temperature, top_p, top_k, speed, seed) unless the user asks: the user sets defaults per language in the Voiceover app. The tool returns once the audio is generated.
+Do not paste the script back unless asked; just confirm briefly.
+Use `list_voices` to find a voice by description and `set_default_voice` to change defaults, `transcribe` for speech-to-text of a local audio file, and `add_voice` to clone a voice from a local clip.
 """
+
+CUE_EXAMPLES = "[a bit tired, but pleased], [trying not to laugh], [carefully, choosing words], [устало, с иронией]"
+
+SYNTAX_SHORT_PAIRED = "Syntax: a free-form [direction] before the words it shapes holds until the next one; point sounds go where they happen; paired tags <emphasis>…</emphasis>, <whisper>…</whisper>, <soft>…</soft>, <slow>…</slow>, <fast>…</fast> must close."
+
+SYNTAX_SHORT_POINT = "Syntax: a free-form [direction] before the words it shapes holds until the next one; point sounds go where they happen. This model has no paired tags: write [emphasis] one, [whisper] between us."
 
 
 SYNTAX_PAIRED = """\
@@ -204,7 +204,11 @@ def guide(profile: Profile) -> str:
 
 
 def instructions(profile: Profile) -> str:
-    return INSTRUCTIONS.replace("{intro}", profile.intro) + "\n" + guide(profile)
+    return (
+        INSTRUCTIONS.replace("{intro}", profile.intro)
+        .replace("{cue_examples}", CUE_EXAMPLES)
+        .replace("{syntax_short}", SYNTAX_SHORT_PAIRED if profile.paired_tags else SYNTAX_SHORT_POINT)
+    )
 
 
 PAIRED_TAGS = ("whisper", "emphasis", "stress", "soft", "forceful", "slow", "fast")

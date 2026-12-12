@@ -166,7 +166,7 @@ def speak(
     clean: Annotated[bool | None, Field(description="Deterministic cleanup (strip markdown/code/URLs, spell digits). Omit for the saved default.")] = None,
     play: Annotated[bool | None, Field(description="Play through the computer's speakers while generating. Omit to use the autoplay setting (on by default).")] = None,
 ) -> dict:
-    """Speak text aloud with the active Fish Audio model (local, or the Fish Audio cloud API if the user picked a cloud model). Prepare the text first (see tts_guide): short, no code/URLs/markdown, numbers as words, a few [cues]. Voice and sampling params default to what the user saved in the Voiceover app for the text's language (any voice can speak any language); pass them only when the user asks for something specific. Returns the saved WAV path and timings."""
+    """Speak text aloud with the active Fish Audio model (local, or the Fish Audio cloud API if the user picked a cloud model). Prepare the text first (call tts_guide before the first voice-over in a conversation): short, no code/URLs/markdown, numbers as words, performed like a real person reacting to this moment, with an opening, arc, cues and ending that differ from your previous takes. Voice and sampling params default to what the user saved in the Voiceover app for the text's language (any voice can speak any language); pass them only when the user asks for something specific. Returns the saved WAV path and timings."""
     settings = voices.load_settings()
     model_id = _model_ready(settings)
     lang = language or detect_language(text, settings["languages"])
@@ -248,7 +248,7 @@ def stop() -> dict:
 @mcp.tool()
 @tracked
 def tts_guide() -> str:
-    """Full guide for turning any text (chat replies, docs, code explanations) into a good spoken script for the active model: compression, what to drop, number/abbreviation normalization, expression cue syntax, and sampling params."""
+    """Full guide for turning any text into a spoken script for the active model: compression, normalization, cue syntax, how to perform it and vary every take, a direction palette, examples and sampling params. Call it before the first voice-over in a conversation."""
     return guide(_profile())
 
 
